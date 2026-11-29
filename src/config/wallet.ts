@@ -21,3 +21,11 @@ export const DEPOSIT_RULES = {
 export const EXCHANGE_RULES = {
     description: "Intercambio",
 } as const;
+
+// Transferencias entre usuarios de Jetty. Sin máximo (el límite es el saldo),
+// sin comisión y en la misma moneda: si se envían ARS, llegan ARS.
+// Cada parte ve su movimiento con el nombre de la otra.
+export const TRANSFER_RULES = {
+    sentDescription: (recipientName: string) => `Transferencia a ${recipientName}`,
+    receivedDescription: (senderName: string) => `Transferencia de ${senderName}`,
+} as const;

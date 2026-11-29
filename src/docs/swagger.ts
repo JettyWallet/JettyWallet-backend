@@ -142,6 +142,21 @@ export const swaggerSpec = swaggerJsdoc({
                         },
                     },
                 },
+                TransferResponse: {
+                    type: "object",
+                    properties: {
+                        // Movimiento de quien envía (transfer_out)
+                        transaction: { $ref: "#/components/schemas/Transaction" },
+                        balance: {
+                            type: "object",
+                            description: "Saldo de quien envía en esa moneda, después de la transferencia",
+                            properties: {
+                                currency: { type: "string", example: "ARS" },
+                                amount: { type: "number", example: 45000 },
+                            },
+                        },
+                    },
+                },
                 ExchangeResponse: {
                     type: "object",
                     properties: {
