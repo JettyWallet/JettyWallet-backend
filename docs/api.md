@@ -46,6 +46,7 @@ Acuerdo entre backend y frontend. **Antes de programar un endpoint, se agrega ac
 | `POST` | `/api/exchange` | Sí | Body `{ fromCurrency, toCurrency, amount }`. Responde `201 { transaction, balances }`. `400` si los datos son inválidos o las monedas son iguales, `422` si no alcanza el saldo o el monto convertido da 0, `503` si no hay cotización. Ver notas |
 | `GET` | `/api/transactions` | Sí | Query opcional `limit`, `before`, `type`, `currency`. Responde `200 Transaction[]`, más recientes primero. `400` si algún parámetro es inválido. Ver notas |
 | `GET` | `/api/users/lookup` | Sí | Query `email`. Responde `200 { name, email }` del destinatario de una transferencia. `400` si falta el email o es el propio, `404` si no existe, `429` si se superan 20 búsquedas por minuto. Ver notas |
+| `POST` | `/api/transfers` | Sí | Body `{ email, currency, amount }`. Responde `201 { transaction, balance }`. `400` si los datos son inválidos o el email es el propio, `404` si no existe el destinatario, `422` si no alcanza el saldo. Ver notas |
 
 `user` en register y login tiene la misma forma que `/me`: `{ id, name, email }`.
 
@@ -91,7 +92,7 @@ Notas de `/api/transactions`:
 - **Filtros opcionales** (se pueden combinar entre sí y con `before`):
   - `type`: `deposit`, `exchange`, `transfer_in` o `transfer_out`.
   - `currency`: movimientos donde **entra o sale** esa moneda (ej. `?currency=USD` incluye un intercambio USD → EUR). Acepta minúsculas.
-- `description` trae un texto para mostrar: `"Saldo de bienvenida"`, `"Depósito"`, `"Intercambio"` y, cuando estén las transferencias, `"Transferencia a Bruno Gil"` / `"Transferencia de Ana Pérez"`.
+- `description` trae un texto para mostrar: `"Saldo de bienvenida"`, `"Depósito"`, `"Intercambio"`, `"Transferencia a Bruno Gil"` / `"Transferencia de Ana Pérez"`.
 
 Notas de `/api/users/lookup`:
 - Sirve para mostrar el nombre del destinatario antes de confirmar una transferencia: `GET /api/users/lookup?email=bruno@mail.com` → `200 { "name": "Bruno Gil", "email": "bruno@mail.com" }`. Nunca devuelve el id ni otros datos.
@@ -102,14 +103,6 @@ Notas de `/api/users/lookup`:
   - `404` `"No existe un usuario con ese email"`.
   - `429` `"Demasiadas búsquedas, probá en un minuto"`: más de 20 búsquedas por minuto del mismo usuario. Evita que se use para adivinar qué emails están registrados. El front busca al confirmar el email (botón o al salir del campo), no en cada tecla.
 - Encontrar al usuario no reserva nada: la transferencia vuelve a validar el destinatario.
-
-### Contrato definido (en desarrollo)
-
-Endpoints con el contrato acordado pero todavía no disponibles: el front puede armar la pantalla con esta forma.
-
-| Método | Ruta | Auth | Descripción |
-|---|---|---|---|
-| `POST` | `/api/transfers` | Sí | Body `{ email, currency, amount }`. Responde `201 { transaction, balance }`. `400` si los datos son inválidos o el email es el propio, `404` si no existe el destinatario, `422` si no alcanza el saldo. Ver notas |
 
 Notas de `/api/transfers`:
 - Transfiere a otro usuario de Jetty, identificado por su **email**. Antes de confirmar, el front muestra el nombre del destinatario con `/api/users/lookup`.
@@ -142,7 +135,7 @@ Notas de `/api/transfers`:
   - Quien recibe ve en su historial un `transfer_in` con `description: "Transferencia de Ana Pérez"`.
   - En `/api/transactions`, `type=transfer_out` y `type=transfer_in` filtran enviadas y recibidas.
 - Errores (siempre `{ message }`):
-  - `400`: email, moneda o monto inválidos.
+  - `400`: email, moneda o monto inválidos (`"Indicá el email del destinatario"`, `"Indicá una moneda válida (ARS, COP, EUR o USD)"`, `"No se puede transferir en BTC"` o el mismo mensaje de monto inválido que el depósito).
   - `400` `"No podés transferirte a vos mismo"`: es el email de la sesión (mismo mensaje que el lookup).
   - `404` `"No existe un usuario con ese email"` (mismo mensaje que el lookup).
   - `422` `"No tenés saldo suficiente en ARS para esta transferencia"`.
