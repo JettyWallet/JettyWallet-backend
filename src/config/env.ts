@@ -1,4 +1,4 @@
-/*  Variables de entorno de la aplicación, leídas en un solo lugar.
+﻿/*  Variables de entorno de la aplicación, leídas en un solo lugar.
 
     El resto del código importa `env` en vez de leer process.env directamente,
     así cada variable tiene un nombre, un tipo y un valor por defecto claros.
@@ -29,4 +29,9 @@ export const env = {
     currencyFreaksApiKey: process.env.CURRENCY_FREAKS_API_KEY,
     fixerApiKey: process.env.FIXER_API_KEY,
     geminiApiKey: process.env.GEMINI_API_KEY,
+
+    // Remitente de los mails de notificación (identidad verificada en SES).
+    // Las credenciales de AWS no pasan por acá: el SDK lee AWS_REGION,
+    // AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY directamente del entorno.
+    sesFromEmail: process.env.SES_FROM_EMAIL,
 };
