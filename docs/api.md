@@ -47,6 +47,7 @@ Acuerdo entre backend y frontend. **Antes de programar un endpoint, se agrega ac
 | `GET` | `/api/transactions` | Sí | Query opcional `limit`, `before`, `type`, `currency`. Responde `200 Transaction[]`, más recientes primero. `400` si algún parámetro es inválido. Ver notas |
 | `GET` | `/api/users/lookup` | Sí | Query `email`. Responde `200 { name, email }` del destinatario de una transferencia. `400` si falta el email o es el propio, `404` si no existe, `429` si se superan 20 búsquedas por minuto. Ver notas |
 | `POST` | `/api/transfers` | Sí | Body `{ email, currency, amount }`. Responde `201 { transaction, balance }`. `400` si los datos son inválidos o el email es el propio, `404` si no existe el destinatario, `422` si no alcanza el saldo. Ver notas |
+| `POST` | `/api/chat` | Sí | Body `{ message }`. Responde `200 { reply }`. `400` si el mensaje está vacío o supera 500 caracteres, `429` si se superan 10 mensajes por minuto, `503` si el asistente no está disponible. Ver notas |
 
 `user` en register y login tiene la misma forma que `/me`: `{ id, name, email }`.
 
@@ -142,6 +143,19 @@ Notas de `/api/transfers`:
 - Las dos partes (débito, crédito y los dos movimientos) se guardan juntas: si algo falla, no se mueve nada.
 - Después de confirmar, se envía un mail a quien envía y otro a quien recibe. Si el mail falla, la transferencia no se deshace.
 - **Doble clic:** cada request es una transferencia nueva. El front deshabilita el botón hasta recibir la respuesta.
+
+Notas de `/api/chat`:
+- Asistente para preguntas sobre cómo usar la app (depósitos, cambios y transferencias). Request: `{ "message": "¿Cómo deposito?" }` → `200 { "reply": "texto del asistente" }`.
+- `message`: texto obligatorio, máximo 500 caracteres. Los espacios al inicio y al final se recortan.
+- Cada mensaje es independiente: el asistente no guarda el historial de la conversación. Si el front quiere mostrar un chat, muestra los mensajes en pantalla, pero no los manda de nuevo.
+- El asistente no tiene acceso a saldos, movimientos ni datos de otros usuarios.
+- `reply` es texto plano. El front lo muestra tal cual, sin interpretar HTML.
+- Errores (siempre `{ message }`):
+  - `401` si no hay sesión o venció.
+  - `400` `"Escribí un mensaje"`: vacío o solo espacios.
+  - `400` `"El mensaje no puede superar 500 caracteres"`.
+  - `429` `"Demasiados mensajes, probá en un minuto"`: más de 10 mensajes por minuto del mismo usuario.
+  - `503` `"El asistente no está disponible, probá más tarde"`: falla el servicio de IA o no responde en 10 segundos.
 
 ### Planificados
 
