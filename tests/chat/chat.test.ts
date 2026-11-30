@@ -1,20 +1,17 @@
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/app";
 import { closeDatabase, hasTestDatabase, resetDatabase } from "../helpers/db";
 
 const PASSWORD = "clave-segura-123";
 
-// Registra un usuario nuevo y devuelve un agente con la sesión iniciada (cookie).
+// El register ya deja la sesión iniciada (cookie), así que alcanza con registrar.
 async function loggedInAgent() {
   const agent = request.agent(app);
   const email = `chat${Date.now()}${Math.floor(Math.random() * 1000)}@test.com`;
   await agent
     .post("/api/auth/register")
     .send({ name: "Chat Test", email, password: PASSWORD });
-  await agent
-    .post("/api/auth/login")
-    .send({ email, password: PASSWORD });
   return agent;
 }
 
@@ -65,27 +62,36 @@ describe.skipIf(!hasTestDatabase)("POST /api/chat", () => {
     expect(res.body).toEqual({ reply: "Podés depositar desde la app." });
   });
 
-  it("envía las instrucciones fijas del servidor y el mensaje del usuario", async () => {
+  it("envía las instrucciones fijas, el mensaje y thinking apagado", async () => {
     const agent = await loggedInAgent();
     const spy = mockGemini("ok");
     await agent.post("/api/chat").send({ message: "hola" });
     const body = JSON.parse(spy.mock.calls[0][1]!.body as string);
     expect(body.systemInstruction.parts[0].text).toContain("JettyWallet");
     expect(body.contents[0].parts[0].text).toBe("hola");
+    expect(body.generationConfig.thinkingConfig.thinkingBudget).toBe(0);
   });
 
-  it("si Gemini falla responde 503", async () => {
+  it("si Gemini responde con error, responde 503", async () => {
     const agent = await loggedInAgent();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("error", { status: 500 }));
     const res = await agent.post("/api/chat").send({ message: "hola" });
     expect(res.status).toBe(503);
   });
 
-  it("el mensaje número 11 en un minuto responde 429", async () => {
+  it("si se corta la red, responde 503 y no 500", async () => {
+    const agent = await loggedInAgent();
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const res = await agent.post("/api/chat").send({ message: "hola" });
+    expect(res.status).toBe(503);
+  });
+
+  it("los primeros 10 mensajes responden 200 y el 11 responde 429", async () => {
     const agent = await loggedInAgent();
     mockGemini("ok");
     for (let i = 0; i < 10; i++) {
-      await agent.post("/api/chat").send({ message: "hola" });
+      const res = await agent.post("/api/chat").send({ message: "hola" });
+      expect(res.status).toBe(200);
     }
     const res = await agent.post("/api/chat").send({ message: "hola" });
     expect(res.status).toBe(429);
