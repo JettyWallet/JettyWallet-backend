@@ -1,6 +1,8 @@
-/*  Búsqueda de usuarios por email, para transferencias.
-    Devuelve solo el nombre y el email: nunca el id ni otros datos. */
+/*  Búsqueda de usuarios: por email (destinatario de una transferencia) y
+    por id (nombre y email para las notificaciones por mail).
+    Devuelven solo el nombre y el email: nunca el id ni otros datos. */
 
+import { PoolClient } from "pg";
 import pool from "../config/database";
 import { AppError } from "../utils/appError";
 
@@ -31,4 +33,24 @@ export const lookupUserByEmail = async (
     }
 
     return { name: user.name, email: user.email };
+};
+
+/*  Nombre y email del usuario `userId`, para avisarle por mail de una operación.
+
+    Recibe el `client` de la transacción en curso (o el pool), igual que
+    findWalletId. Si el usuario no existe, el usuario del token ya no está:
+    se trata como sesión inválida, igual que en /me. */
+export const findUserRecipient = async (
+    db: Pick<PoolClient, "query">,
+    userId: string
+): Promise<PublicUser> => {
+    const { rows } = await db.query<PublicUser>("SELECT name, email FROM users WHERE id = $1", [
+        userId,
+    ]);
+
+    if (rows.length === 0) {
+        throw new AppError("Token inválido o vencido", 401);
+    }
+
+    return rows[0];
 };

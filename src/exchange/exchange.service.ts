@@ -3,6 +3,8 @@
 import pool from "../config/database";
 import { EXCHANGE_RULES } from "../config/wallet";
 import { getQuote } from "../currency/currency.service";
+import { notifyExchange } from "../notifications/notification.service";
+import { findUserRecipient } from "../users/users.service";
 import { AppError } from "../utils/appError";
 import { withTransaction } from "../utils/withTransaction";
 import {
@@ -64,8 +66,9 @@ export const createExchange = async (
     const rateText = quote.rate.toFixed(RATE_DECIMALS);
     const amountText = amount.toFixed(2);
 
-    const result = await withTransaction(async (client) => {
+    const { result, recipient } = await withTransaction(async (client) => {
         const walletId = await findWalletId(client, userId);
+        const recipient = await findUserRecipient(client, userId);
 
         await client.query(
             `SELECT 1 FROM balances
@@ -135,17 +138,29 @@ export const createExchange = async (
         );
 
         return {
-            transaction: toTransactionDto(transaction.rows[0]),
-            balances: [
-                { currency: fromCurrency, amount: Number(debited.rows[0].amount) },
-                { currency: toCurrency, amount: Number(credited.rows[0].amount) },
-            ],
+            result: {
+                transaction: toTransactionDto(transaction.rows[0]),
+                balances: [
+                    { currency: fromCurrency, amount: Number(debited.rows[0].amount) },
+                    { currency: toCurrency, amount: Number(credited.rows[0].amount) },
+                ],
+            },
+            recipient,
         };
     });
 
-    // Acá, ya confirmado el intercambio, se va a enviar el mail de aviso
-    // (notifyExchange del servicio de notificaciones). Si el mail falla,
-    // el intercambio no se deshace.
+    // Ya confirmado el intercambio, se avisa por mail. No se espera a SES: el
+    // usuario no tiene por qué esperar al mail. notifyExchange nunca lanza error
+    // (si SES falla, lo loguea), así que si el mail falla el intercambio no se deshace.
+    // Lo recibido y la cotización salen del movimiento guardado: el mail muestra
+    // exactamente lo que quedó registrado.
+    void notifyExchange(recipient, {
+        amountFrom: amount,
+        currencyFrom: fromCurrency,
+        amountTo: result.transaction.toAmount,
+        currencyTo: toCurrency,
+        rate: Number(rateText),
+    });
 
     return result;
 };

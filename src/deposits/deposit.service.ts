@@ -13,6 +13,8 @@ import {
     toTransactionDto,
 } from "../wallet/transaction.dto";
 import { findWalletId } from "../wallet/wallet.service";
+import { notifyDeposit } from "../notifications/notification.service";
+import { findUserRecipient } from "../users/users.service";
 
 export interface DepositResult {
     transaction: TransactionDto;
@@ -89,8 +91,9 @@ export const createDeposit = async (
         );
     }
 
-    const result = await withTransaction(async (client) => {
+    const { result, recipient } = await withTransaction(async (client) => {
         const walletId = await findWalletId(client, userId);
+        const recipient = await findUserRecipient(client, userId);
 
         // Se vuelve a pedir que la moneda esté activa: si la deshabilitan
         // entre la verificación de arriba y este UPDATE, no se actualiza nada.
@@ -118,14 +121,18 @@ export const createDeposit = async (
         );
 
         return {
-            transaction: toTransactionDto(transaction.rows[0]),
-            balance: { currency, amount: Number(balance.rows[0].amount) },
+            result: {
+                transaction: toTransactionDto(transaction.rows[0]),
+                balance: { currency, amount: Number(balance.rows[0].amount) },
+            },
+            recipient,
         };
     });
 
-    // Acá, ya confirmado el depósito, se va a enviar el mail de aviso
-    // (notifyDeposit del servicio de notificaciones). Si el mail falla,
-    // el depósito no se deshace.
+    // Ya confirmado el depósito, se avisa por mail. No se espera a SES: el
+    // usuario no tiene por qué esperar al mail. notifyDeposit nunca lanza error
+    // (si SES falla, lo loguea), así que si el mail falla el depósito no se deshace.
+    void notifyDeposit(recipient, { amount, currency });
 
     return result;
 };
