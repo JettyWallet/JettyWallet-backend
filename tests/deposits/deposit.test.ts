@@ -3,13 +3,19 @@
     si no hay DATABASE_URL_TEST configurada.
 
     Cotizaciones de los tests (1 USD = X): EUR 0,86 · COP 3.800 · ARS 1.600.
-    Máximo por depósito: el equivalente a 1.000.000 USD (ARS 1.600.000.000). */
+    Máximo por depósito: el equivalente a 1.000.000 USD (ARS 1.600.000.000).
+    El mail de aviso se reemplaza por una función simulada (sin SES). */
 
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/app";
+import { notifyDeposit } from "../../src/notifications/notification.service";
 import { closeDatabase, hasTestDatabase, pool, resetDatabase } from "../helpers/db";
 import { HOUR_MS, seedRates } from "../helpers/rates";
+
+vi.mock("../../src/notifications/notification.service", () => ({
+    notifyDeposit: vi.fn(async () => undefined),
+}));
 
 const validUser = { name: "Ana Pérez", email: "ana@mail.com", password: "12345678" };
 
@@ -49,8 +55,32 @@ describe.skipIf(!hasTestDatabase)("POST /api/deposits", () => {
     beforeEach(async () => {
         await resetDatabase();
         await seedRates(RATES);
+        vi.clearAllMocks();
     });
     afterAll(closeDatabase);
+
+    it("avisa por mail a quien depositó, con el monto y la moneda", async () => {
+        const browser = await loggedInBrowser();
+
+        await browser.post("/api/deposits").send({ currency: "ars", amount: 50000 }).expect(201);
+
+        expect(notifyDeposit).toHaveBeenCalledTimes(1);
+        expect(notifyDeposit).toHaveBeenCalledWith(
+            { name: validUser.name, email: validUser.email },
+            { amount: 50000, currency: "ARS" }
+        );
+    });
+
+    it("si el depósito se rechaza, no manda el mail", async () => {
+        const browser = await loggedInBrowser();
+
+        await browser
+            .post("/api/deposits")
+            .send({ currency: "USD", amount: 1_000_000.01 })
+            .expect(422);
+
+        expect(notifyDeposit).not.toHaveBeenCalled();
+    });
 
     it("suma el monto al saldo y devuelve el movimiento y el saldo nuevo", async () => {
         const browser = await loggedInBrowser();

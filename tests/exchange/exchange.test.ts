@@ -4,13 +4,21 @@
 
     Cotizaciones de los tests (1 USD = X): EUR 0,86 · COP 3.800 · ARS 1.600.
     fetch real está bloqueado (tests/setup/env.ts): si las cotizaciones vencen,
-    la renovación falla y se usan las guardadas. */
+    la renovación falla y se usan las guardadas.
+    El mail de aviso se reemplaza por una función simulada (sin SES). */
 
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/app";
+import { notifyExchange } from "../../src/notifications/notification.service";
 import { closeDatabase, hasTestDatabase, pool, resetDatabase } from "../helpers/db";
 import { HOUR_MS, seedRates } from "../helpers/rates";
+
+// notifyDeposit también: algunos tests depositan antes de intercambiar.
+vi.mock("../../src/notifications/notification.service", () => ({
+    notifyDeposit: vi.fn(async () => undefined),
+    notifyExchange: vi.fn(async () => undefined),
+}));
 
 const validUser = { name: "Ana Pérez", email: "ana@mail.com", password: "12345678" };
 
@@ -57,11 +65,43 @@ describe("POST /api/exchange sin base de datos", () => {
 });
 
 describe.skipIf(!hasTestDatabase)("POST /api/exchange", () => {
-    beforeEach(resetDatabase);
+    beforeEach(async () => {
+        await resetDatabase();
+        vi.clearAllMocks();
+    });
     afterAll(closeDatabase);
 
     describe("con cotizaciones", () => {
         beforeEach(() => seedRates(RATES));
+
+        it("avisa por mail con lo cambiado, lo recibido y la cotización guardada", async () => {
+            const browser = await loggedInBrowser();
+            await deposit(browser, "EUR", 10);
+
+            await exchange(browser, "EUR", "USD", 10).expect(201);
+
+            // Lo recibido es el monto truncado (11,62, no 11,63) y la cotización
+            // es la que quedó en el movimiento: el mail coincide con el historial.
+            expect(notifyExchange).toHaveBeenCalledTimes(1);
+            expect(notifyExchange).toHaveBeenCalledWith(
+                { name: validUser.name, email: validUser.email },
+                {
+                    amountFrom: 10,
+                    currencyFrom: "EUR",
+                    amountTo: 11.62,
+                    currencyTo: "USD",
+                    rate: 1.162790697674,
+                }
+            );
+        });
+
+        it("si el intercambio se rechaza, no manda el mail", async () => {
+            const browser = await loggedInBrowser();
+
+            await exchange(browser, "USD", "EUR", 1000.01).expect(422);
+
+            expect(notifyExchange).not.toHaveBeenCalled();
+        });
 
         it("debita el origen, acredita el destino y devuelve el movimiento y los dos saldos", async () => {
             const browser = await loggedInBrowser();
