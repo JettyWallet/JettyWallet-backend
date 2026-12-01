@@ -62,14 +62,14 @@ describe.skipIf(!hasTestDatabase)("POST /api/chat", () => {
     expect(res.body).toEqual({ reply: "Podés depositar desde la app." });
   });
 
-  it("envía las instrucciones fijas, el mensaje y thinking apagado", async () => {
+  it("envía las instrucciones fijas, el mensaje y thinking en minimal", async () => {
     const agent = await loggedInAgent();
     const spy = mockGemini("ok");
     await agent.post("/api/chat").send({ message: "hola" });
     const body = JSON.parse(spy.mock.calls[0][1]!.body as string);
     expect(body.systemInstruction.parts[0].text).toContain("JettyWallet");
     expect(body.contents[0].parts[0].text).toBe("hola");
-    expect(body.generationConfig.thinkingConfig.thinkingBudget).toBe(0);
+    expect(body.generationConfig.thinkingConfig.thinkingLevel).toBe("MINIMAL");
   });
 
   it("si Gemini responde con error, responde 503", async () => {

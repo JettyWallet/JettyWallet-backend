@@ -2,7 +2,7 @@ import { env } from "../config/env";
 import { AppError } from "../utils/appError";
 
 const GEMINI_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
 const UNAVAILABLE_MESSAGE = "El asistente no está disponible, probá más tarde";
 
@@ -23,9 +23,9 @@ async function callGemini(message: string): Promise<unknown> {
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: message }] }],
       // Sin "thinking", los tokens de razonamiento no consumen maxOutputTokens.
-      generationConfig: {
+        generationConfig: {
         maxOutputTokens: 400,
-        thinkingConfig: { thinkingBudget: 0 },
+        thinkingConfig: { thinkingLevel: "MINIMAL" },
       },
     }),
     signal: AbortSignal.timeout(10_000),
