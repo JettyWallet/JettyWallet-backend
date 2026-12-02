@@ -47,6 +47,12 @@ export const swaggerSpec = swaggerJsdoc({
                         id: { type: "string", format: "uuid" },
                         name: { type: "string", example: "Ana Pérez" },
                         email: { type: "string", example: "ana@mail.com" },
+                        createdAt: {
+                            type: "string",
+                            format: "date-time",
+                            description: "Fecha de registro (ISO 8601, UTC)",
+                            example: "2026-11-24T18:30:00.000Z",
+                        },
                     },
                 },
                 AuthResponse: {

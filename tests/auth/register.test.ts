@@ -22,7 +22,12 @@ describe.skipIf(!hasTestDatabase)("POST /api/auth/register", () => {
         expect(res.status).toBe(201);
         // Solo el usuario, con la misma forma que login y /me. El token va en la cookie.
         expect(res.body).toEqual({
-            user: { id: expect.any(String), name: "Ana Pérez", email: "ana@mail.com" },
+            user: {
+                id: expect.any(String),
+                name: "Ana Pérez",
+                email: "ana@mail.com",
+                createdAt: expect.any(String),
+            },
         });
 
         const { rows } = await pool.query(

@@ -39,7 +39,7 @@ Acuerdo entre backend y frontend. **Antes de programar un endpoint, se agrega ac
 | `POST` | `/api/auth/register` | No | Crea el usuario, su billetera y sus saldos (arranca con 1.000 USD). Setea la cookie y responde `201 { user }`: el registro ya inicia la sesión. `409` si el email existe |
 | `POST` | `/api/auth/login` | No | Body `{ email, password }`. Setea la cookie y responde `200 { user }`. `401` si las credenciales son incorrectas |
 | `POST` | `/api/auth/logout` | No | Borra la cookie. Responde `204` sin cuerpo, haya sesión o no |
-| `GET` | `/api/me` | Sí | Responde `200 { id, name, email }`. `401` si no hay sesión, es inválida, venció o el usuario ya no existe |
+| `GET` | `/api/me` | Sí | Responde `200 { id, name, email, createdAt }`. `401` si no hay sesión, es inválida, venció o el usuario ya no existe |
 | `GET` | `/api/wallet/summary` | Sí | Responde `200 WalletSummary` (abajo). Monedas ordenadas por código. Ver notas |
 | `GET` | `/api/rates` | No | Responde `200 Rates` (abajo). `503` si alguna moneda no tiene cotización. Ver notas |
 | `POST` | `/api/deposits` | Sí | Body `{ currency, amount }`. Responde `201 { transaction, balance }`. `400` si la moneda o el monto son inválidos, `422` si supera el máximo, `503` si no hay cotización para la moneda. Ver notas |
@@ -49,7 +49,9 @@ Acuerdo entre backend y frontend. **Antes de programar un endpoint, se agrega ac
 | `POST` | `/api/transfers` | Sí | Body `{ email, currency, amount }`. Responde `201 { transaction, balance }`. `400` si los datos son inválidos o el email es el propio, `404` si no existe el destinatario, `422` si no alcanza el saldo. Ver notas |
 | `POST` | `/api/chat` | Sí | Body `{ message }`. Responde `200 { reply }`. `400` si el mensaje está vacío o supera 500 caracteres, `429` si se superan 10 mensajes por minuto, `503` si el asistente no está disponible. Ver notas |
 
-`user` en register y login tiene la misma forma que `/me`: `{ id, name, email }`.
+`user` en register y login tiene la misma forma que `/me`: `{ id, name, email, createdAt }`.
+
+- `createdAt` es la fecha de registro, en ISO 8601 (UTC), por ejemplo `"2026-11-24T18:30:00.000Z"`. Es el mismo formato que el `createdAt` de los movimientos: el front la muestra en la zona horaria del navegador. Sirve para el "Miembro desde" del perfil.
 
 #### Sesión
 

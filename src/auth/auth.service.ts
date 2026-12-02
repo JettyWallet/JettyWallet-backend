@@ -56,7 +56,7 @@ export const registerUser = async (
         const result = await client.query(
             `INSERT INTO users (name, email, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING id, name, email`,
+       RETURNING id, name, email, created_at AS "createdAt"`,
             [name, email, passwordHash]
         );
 
@@ -100,7 +100,7 @@ export const loginUser = async (
 ) => {
     // Buscar al usuario por su email.
     const result = await pool.query(
-        `SELECT id, name, email, password_hash
+        `SELECT id, name, email, password_hash, created_at
      FROM users
      WHERE email = $1`,
         [email]
@@ -130,15 +130,19 @@ export const loginUser = async (
         user: {
             id: user.id,
             name: user.name,
-            email: user.email
+            email: user.email,
+            createdAt: user.created_at,
         }
     };
 };
 
 // Devuelve el usuario por su id, o null si no existe.
+// Misma forma que el `user` de register y login: { id, name, email, createdAt }.
+// createdAt es la fecha de registro; pg la devuelve como Date y en el JSON
+// sale en ISO 8601 (UTC), igual que el createdAt de los movimientos.
 export const getUserById = async (userId: string) => {
     const result = await pool.query(
-        "SELECT id, name, email FROM users WHERE id = $1",
+        `SELECT id, name, email, created_at AS "createdAt" FROM users WHERE id = $1`,
         [userId]
     );
 
