@@ -1,7 +1,41 @@
 /*  Rutas de autenticación. Se montan en /api/auth (ver routes/index.ts). */
 
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { register, login, logout } from "./auth.controller";
+
+export const LOGIN_RULES = {
+    maxFailedAttempts: 5,
+    windowMinutes: 15,
+} as const;
+
+/*  Límite de intentos fallidos de login, contra la fuerza bruta (probar
+    contraseñas una tras otra contra una cuenta).
+
+    - Se cuenta por EMAIL, no por IP: detrás de Vercel y Railway todos los
+      pedidos llegan con la IP del proxy, así que contar por IP bloquearía
+      el login de todos los usuarios a la vez.
+    - Solo cuentan los intentos fallidos (skipSuccessfulRequests): un login
+      correcto no suma.
+    - Superado el límite, responde 429 durante el resto de la ventana, aunque
+      la contraseña sea correcta.
+    - El email se normaliza igual que en el controller (trim + minúsculas):
+      "Ana@Mail.com " y "ana@mail.com" son la misma cuenta.
+    - Un body sin email no se cuenta: el controller responde 400 igual.
+    - Los contadores viven en memoria: se reinician con cada deploy. Alcanza
+      con una sola instancia de la API, como hoy en Railway. */
+const loginLimiter = rateLimit({
+    windowMs: LOGIN_RULES.windowMinutes * 60 * 1000,
+    limit: LOGIN_RULES.maxFailedAttempts,
+    skipSuccessfulRequests: true,
+    skip: (req) => typeof req.body?.email !== "string" || !req.body.email.trim(),
+    keyGenerator: (req) => req.body.email.trim().toLowerCase(),
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: {
+        message: `Demasiados intentos fallidos. Probá de nuevo en ${LOGIN_RULES.windowMinutes} minutos`,
+    },
+});
 
 const router = Router();
 
@@ -96,8 +130,14 @@ router.post("/register", register);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       429:
+ *         description: 5 intentos fallidos con ese email en los últimos 15 minutos. Bloquea también un login correcto hasta que pase la ventana.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  */
-router.post("/login", login);
+router.post("/login", loginLimiter, login);
 
 /**
  * @swagger
