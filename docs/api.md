@@ -37,7 +37,7 @@ Acuerdo entre backend y frontend. **Antes de programar un endpoint, se agrega ac
 |---|---|---|---|
 | `GET` | `/api/health` | No | Estado de la API |
 | `POST` | `/api/auth/register` | No | Crea el usuario, su billetera y sus saldos (arranca con 1.000 USD). Setea la cookie y responde `201 { user }`: el registro ya inicia la sesión. `409` si el email existe |
-| `POST` | `/api/auth/login` | No | Body `{ email, password }`. Setea la cookie y responde `200 { user }`. `401` si las credenciales son incorrectas |
+| `POST` | `/api/auth/login` | No | Body `{ email, password }`. Setea la cookie y responde `200 { user }`. `401` si las credenciales son incorrectas, `429` tras 5 intentos fallidos con ese email en 15 minutos. Ver notas |
 | `POST` | `/api/auth/logout` | No | Borra la cookie. Responde `204` sin cuerpo, haya sesión o no |
 | `GET` | `/api/me` | Sí | Responde `200 { id, name, email, createdAt }`. `401` si no hay sesión, es inválida, venció o el usuario ya no existe |
 | `GET` | `/api/wallet/summary` | Sí | Responde `200 WalletSummary` (abajo). Monedas ordenadas por código. Ver notas |
@@ -60,6 +60,7 @@ Acuerdo entre backend y frontend. **Antes de programar un endpoint, se agrega ac
 - **Local:** el proxy de Vite reenvía `/api` a `http://localhost:3000`. `VITE_API_URL=/api`.
 - **CSRF:** además de `SameSite=Lax`, los POST, PUT, PATCH y DELETE con un header `Origin` que no esté en `FRONTEND_URL` responden `403`.
 - **Solo cookie:** el header `Authorization: Bearer` no se acepta, y login y register no devuelven el token en el body.
+- **Límite de intentos de login:** 5 intentos fallidos con el mismo email en 15 minutos → `429` `"Demasiados intentos fallidos. Probá de nuevo en 15 minutos"`, aunque después la contraseña sea correcta, hasta que pase la ventana. Los logins correctos no suman. Se cuenta por email (sin distinguir mayúsculas ni espacios), no por IP. El front muestra el `message` como en cualquier otro error.
 
 Notas de `/api/wallet/summary`:
 - El total lo calcula el front: `Σ amount × usdRates[currency]`. En otra moneda Y: dividir ese total por `usdRates[Y]`.
