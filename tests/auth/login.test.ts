@@ -28,7 +28,12 @@ describe.skipIf(!hasTestDatabase)("POST /api/auth/login", () => {
 
         expect(res.status).toBe(200);
         expect(res.body).toEqual({
-            user: { id: expect.any(String), name: "Ana Pérez", email: "ana@mail.com" },
+            user: {
+                id: expect.any(String),
+                name: "Ana Pérez",
+                email: "ana@mail.com",
+                createdAt: expect.any(String),
+            },
         });
         expect(sessionToken(res)).toBeDefined();
     });

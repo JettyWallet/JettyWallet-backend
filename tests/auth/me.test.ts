@@ -90,7 +90,27 @@ describe.skipIf(!hasTestDatabase)("GET /api/me con base de datos", () => {
             id: login.body.user.id,
             name: "Ana Pérez",
             email: "ana@mail.com",
+            createdAt: login.body.user.createdAt,
         });
+    });
+
+    it("createdAt es la fecha de registro en ISO 8601 (UTC) y no cambia al volver a iniciar sesión", async () => {
+        const browser = request.agent(app);
+        const before = Date.now();
+        const register = await browser.post("/api/auth/register").send(validUser);
+        const after = Date.now();
+        const login = await browser
+            .post("/api/auth/login")
+            .send({ email: validUser.email, password: validUser.password });
+
+        const me = await browser.get("/api/me");
+        const { createdAt } = me.body;
+
+        expect(new Date(createdAt).toISOString()).toBe(createdAt);
+        expect(new Date(createdAt).getTime()).toBeGreaterThanOrEqual(before - 1000);
+        expect(new Date(createdAt).getTime()).toBeLessThanOrEqual(after + 1000);
+        expect(register.body.user.createdAt).toBe(createdAt);
+        expect(login.body.user.createdAt).toBe(createdAt);
     });
 
     it("si el usuario del token no existe en la base responde 401", async () => {
