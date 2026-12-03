@@ -1,8 +1,26 @@
 # JettyWallet · Backend
 
-API de JettyWallet, una billetera virtual simulada: depósitos, intercambio entre monedas (ARS, COP, EUR y USD), transferencias entre usuarios de Jetty y metas de ahorro.
+API de JettyWallet, una billetera virtual multimoneda (ARS, COP, EUR y USD) con fondos simulados: depósitos, intercambio entre monedas con cotizaciones reales, transferencias entre usuarios de Jetty, historial de movimientos, mails de aviso y un asistente con IA.
+
+> Proyecto académico del bootcamp Henry. No se mueve dinero real.
 
 El frontend está en [JettyWallet/Jetty-Wallet](https://github.com/JettyWallet/Jetty-Wallet). El contrato entre ambos está en [docs/api.md](docs/api.md).
+
+## Funcionalidades
+
+| Funcionalidad | Endpoints | Detalle |
+|---|---|---|
+| Autenticación | `POST /api/auth/register`, `/login`, `/logout`, `GET /api/me` | Sesión en cookie `httpOnly` de 1 hora. El registro crea la billetera con 1.000 USD de bienvenida |
+| Resumen de la billetera | `GET /api/wallet/summary` | Saldo por moneda y cotizaciones para calcular el total |
+| Cotizaciones | `GET /api/rates` | CurrencyFreaks como API principal y Fixer como respaldo. Se guardan en la base y se renuevan cada 1 hora |
+| Depósitos | `POST /api/deposits` | Depósito simulado. Máximo por depósito: el equivalente a 1.000.000 USD |
+| Intercambio | `POST /api/exchange` | Entre dos monedas con la cotización del momento. Lo recibido se trunca a 2 decimales |
+| Transferencias | `GET /api/users/lookup`, `POST /api/transfers` | A otro usuario de Jetty por email, en la misma moneda |
+| Historial | `GET /api/transactions` | Paginado por cursor, con filtros por tipo y moneda |
+| Mails de aviso | — | Después de cada depósito, intercambio y transferencia (AWS SES) |
+| Asistente | `POST /api/chat` | Chatbot con Gemini que responde dudas sobre la app. Sin acceso a datos de usuarios |
+
+Request, response y errores de cada endpoint: [docs/api.md](docs/api.md) o Swagger en `/api-docs`.
 
 ## Stack
 
@@ -33,8 +51,16 @@ npm run dev                   # http://localhost:3000
 | `JWT_SECRET` | Clave para firmar los tokens de sesión |
 | `CURRENCY_FREAKS_API_KEY` | API principal de cotizaciones |
 | `FIXER_API_KEY` | API de respaldo de cotizaciones |
+| `GEMINI_API_KEY` | Clave de Google Gemini para el asistente |
+| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Credenciales de AWS para los mails. Las lee el SDK de AWS directamente |
+| `SES_FROM_EMAIL` | Remitente de los mails: una identidad verificada en SES |
 
-`DATABASE_URL` y `JWT_SECRET` son obligatorias: sin ellas el servidor no arranca.
+`DATABASE_URL` y `JWT_SECRET` son obligatorias: sin ellas el servidor no arranca. El resto es opcional para desarrollar:
+
+- **Cotizaciones:** conviene cargar al menos una de las dos claves (las dos APIs tienen plan gratuito). Las migraciones no cargan cotizaciones iniciales, así que en una base nueva y sin claves, `/api/rates`, el intercambio y los depósitos en monedas que no sean USD responden `503`. Si las APIs fallan más adelante, se usan las últimas cotizaciones guardadas.
+- **Sin `GEMINI_API_KEY`**, el asistente responde `503`.
+- **Sin las variables de SES**, no salen mails, pero las operaciones funcionan igual: el error queda en la consola.
+- **SES en modo sandbox:** solo entrega mails a direcciones verificadas en SES. Las identidades distinguen mayúsculas, y el back guarda los emails en minúsculas: verificalas en minúsculas.
 
 ### Scripts
 
@@ -57,18 +83,52 @@ migrations/            Migraciones SQL (000_..., 001_..., ...)
 src/
 ├── app.ts             Arma la app de Express (sin escuchar)
 ├── server.ts          Punto de entrada: valida entorno y base, y escucha
-├── auth/              Módulo de autenticación (rutas, controlador, servicio)
-├── wallet/            Módulo de billetera: saldos y operaciones
+├── auth/              Registro, login, logout, sesión en cookie y límite de intentos
+├── wallet/            Resumen de la billetera, saldos iniciales y formato de los movimientos
+├── currency/          Cotizaciones: APIs externas, guardado y renovación
+├── deposits/          Depósitos
+├── exchange/          Intercambio entre monedas
+├── transfers/         Transferencias entre usuarios
+├── transactions/      Historial de movimientos
+├── users/             Búsqueda del destinatario de una transferencia
+├── notifications/     Mails de aviso con AWS SES
+├── chat/              Asistente con Gemini
 ├── config/            env.ts (entorno), database.ts (pool de PostgreSQL) y reglas de negocio (wallet.ts)
 ├── docs/              Configuración de Swagger
-├── middlewares/       errorHandler y otros middlewares
-├── routes/            index.ts (router principal en /api) y rutas de cada módulo
-└── utils/             AppError y utilidades compartidas
+├── middlewares/       Sesión (authMiddleware), control de Origin y errorHandler
+├── routes/            index.ts (router principal en /api), /health y /me
+└── utils/             AppError, transacciones (withTransaction), validaciones y formato
 tests/
 ├── setup/             Preparación de la base y del entorno de test
-├── helpers/           db.ts (reset de la base) y factories.ts (datos de prueba)
-└── **/*.test.ts       Tests
+├── helpers/           Reset de la base, datos de prueba, cotizaciones y sesión
+└── **/*.test.ts       Tests, una carpeta por módulo
 ```
+
+## Modelo de datos
+
+PostgreSQL, con las reglas del dominio como restricciones de la base: aunque el código tuviera un bug, la base no acepta datos inválidos.
+
+| Tabla | Qué guarda | Relaciones y restricciones |
+|---|---|---|
+| `users` | Usuarios | Email `UNIQUE` y siempre en minúsculas (`CHECK`). Número de cuenta de 8 dígitos, `UNIQUE` |
+| `currencies` | Catálogo de monedas | Código de 3 letras mayúsculas (`CHECK`), `is_active` para habilitarlas o no |
+| `exchange_rates` | Última cotización de cada moneda contra USD | FK a `currencies` (dos), `rate > 0`, base distinta de la moneda cotizada |
+| `wallets` | Una billetera por usuario | FK a `users`, `UNIQUE (user_id)` |
+| `balances` | Saldo de cada billetera en cada moneda | FK a `wallets` y a `currencies`, PK compuesta, `CHECK (amount >= 0)`: nunca hay saldo negativo |
+| `transactions` | Historial de movimientos | FK a `wallets` y a `currencies`, `type` limitado por `CHECK`, montos y cotización positivos, forma de cada tipo validada por `CHECK` (un depósito no tiene moneda de origen, una transferencia sí tiene contraparte), `reference_id` une las dos filas de una transferencia |
+| `savings_goals` | Metas de ahorro | FK a `wallets` y a `currencies`. **La tabla existe, pero la funcionalidad todavía no está implementada** |
+
+Los montos son `NUMERIC`, nunca `FLOAT`. Las migraciones están en [migrations/](migrations/).
+
+## Seguridad
+
+- **Contraseñas** con bcrypt. El login responde el mismo error si el email no existe o si la contraseña es incorrecta, para no revelar qué emails están registrados.
+- **Sesión** en una cookie `httpOnly` (JavaScript no la puede leer), `SameSite=Lax` y `Secure` en producción, con vencimiento de 1 hora.
+- **CSRF:** además de `SameSite`, los pedidos que modifican datos con un `Origin` no permitido responden `403`.
+- **Límites de uso:** 5 intentos fallidos de login cada 15 minutos por email, 20 búsquedas de usuarios y 10 mensajes al asistente por minuto por usuario.
+- **Cada usuario solo accede a su billetera:** la billetera sale siempre de la sesión, nunca de un parámetro del request.
+- **Dinero:** los débitos verifican el saldo y descuentan en un mismo paso, y las operaciones de varias filas van en una transacción, con bloqueo de filas para que dos operaciones simultáneas no se pisen.
+- **Asistente:** a Gemini solo le llegan las instrucciones fijas y el mensaje del usuario, nunca datos de la base. Un prompt injection no tiene datos que filtrar.
 
 ## Convenciones
 
@@ -137,6 +197,10 @@ Variables del servicio de la API en Railway:
 | `JWT_SECRET` | Cadena larga y aleatoria, **distinta** de la de desarrollo |
 | `FRONTEND_URL` | URL del front en Vercel (y `http://localhost:5173` si se quiere probar el front local contra producción) |
 | `NODE_ENV` | `production` |
+| `CURRENCY_FREAKS_API_KEY`, `FIXER_API_KEY` | Claves de las APIs de cotizaciones |
+| `GEMINI_API_KEY` | Clave de Gemini para el asistente |
+| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Credenciales de AWS. Conviene que sean de un usuario IAM con permiso solo para enviar mails (`ses:SendEmail`) |
+| `SES_FROM_EMAIL` | Remitente verificado en SES |
 
 `PORT` no se carga: la asigna Railway.
 

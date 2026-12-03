@@ -160,22 +160,25 @@ Notas de `/api/chat`:
   - `429` `"Demasiados mensajes, probá en un minuto"`: más de 10 mensajes por minuto del mismo usuario.
   - `503` `"El asistente no está disponible, probá más tarde"`: falla el servicio de IA o no responde en 10 segundos.
 
-### Planificados
+### No implementados
 
-Las formas de respuesta salen de lo que el front ya consume (`src/types/` del repo del front).
+Planificados al principio, quedaron fuera de esta entrega:
 
-| Método | Ruta | Auth | Fase | Respuesta |
-|---|---|---|---|---|
-| `GET` | `/api/currencies` | No | 2 | Monedas disponibles |
-| — | `/api/savings-goals/...` | Sí | 4 | Metas de ahorro |
+| Ruta | Qué iba a hacer | Estado |
+|---|---|---|
+| `/api/currencies` | Monedas disponibles | No hizo falta: las monedas salen de `GET /api/rates` |
+| `/api/savings-goals/...` | Metas de ahorro | La tabla `savings_goals` existe en la base, pero no hay endpoints |
 
 ### Tipos que espera el front
+
+Las formas de respuesta salen de lo que el front consume (`src/types/` del repo del front).
 
 ```ts
 interface User {
     id: string
     name: string
     email: string
+    createdAt: string                      // ISO 8601 en UTC, fecha de registro
 }
 
 interface WalletSummary {
